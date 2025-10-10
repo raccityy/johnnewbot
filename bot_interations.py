@@ -18,7 +18,7 @@ from telebot.types import InlineKeyboardMarkup, InlineKeyboardButton
 from bot_instance import bot
 import logging
 
-group_chat_id = -4634368956  # Replace with your actual group chat ID
+group_chat_id = -4865557961  # Replace with your actual group chat ID
 
 # Store mapping from group message_id to user chat_id
 reply_targets = {}
@@ -234,7 +234,10 @@ def handle_media_forwarding_with_confirmation(message, user_chat_id):
 
 
 # Handler to process admin replies in the group
-@bot.message_handler(func=lambda message: message.chat.id == group_chat_id)
+@bot.message_handler(func=lambda message: message.chat.id == group_chat_id, 
+                     content_types=['text', 'photo', 'video', 'animation', 'document', 
+                                   'audio', 'voice', 'video_note', 'sticker', 'location', 
+                                   'contact', 'poll', 'dice', 'venue'])
 def handle_admin_reply(message):
     """
     Handler to process admin replies in the group (with message handler decorator)
@@ -280,3 +283,9 @@ def handle_admin_reply(message):
         
         # Forward the message to user with enhanced media support
         handle_media_forwarding_with_confirmation(message, user_chat_id)
+    
+    # Debug: Log when message is received but not in reply mode
+    else:
+        print(f"DEBUG: Message from admin {admin_id} received but not in reply mode")
+        print(f"DEBUG: Admin reply state: {admin_reply_state}")
+        print(f"DEBUG: Admin reply modes: {admin_reply_modes}")
