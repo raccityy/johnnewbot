@@ -1,5 +1,22 @@
+"""
+Enhanced Group Messaging System for Telegram Bot
+
+This module handles all group-to-user messaging functionality with comprehensive media support.
+Features:
+- Support for all media types (photos, videos, GIFs, documents, audio, etc.)
+- Continuous reply mode for multiple messages
+- Admin commands for managing reply sessions
+- Automatic media type detection and forwarding
+- Confirmation messages for successful forwards
+
+Admin Commands:
+- /exit_reply - Exit continuous reply mode
+- /reply_status - Check current reply status
+"""
+
 from telebot.types import InlineKeyboardMarkup, InlineKeyboardButton
 from bot_instance import bot
+import logging
 
 group_chat_id = -4634368956  # Replace with your actual group chat ID
 
@@ -9,7 +26,11 @@ reply_targets = {}
 # Store mapping from admin chat_id to user chat_id for reply flow
 admin_reply_state = {}
 
+# Store admin reply modes (for continuous reply mode)
+admin_reply_modes = {}
+
 def send_payment_verification_to_group(user, price, ca, tx_hash, user_chat_id=None):
+    """Send payment verification message to group with reply/close buttons"""
     text = (
         f"this user @{user}\n\n"
         f"selected this {price}\n"
@@ -27,74 +48,235 @@ def send_payment_verification_to_group(user, price, ca, tx_hash, user_chat_id=No
 
 
 def handle_group_callback(call):
+    """Handle callback queries from group inline buttons"""
     if call.data.startswith("group_reply_"):
-        # Extract user_chat_id from callback data
-        user_chat_id = call.data.split("group_reply_")[1]
+        # Extract user_chat_id from callback data and convert to int
+        user_chat_id = int(call.data.split("group_reply_")[1])
         admin_reply_state[call.from_user.id] = user_chat_id
-        bot.send_message(call.message.chat.id, "📝 Please send your reply now:\n\n✅ Text messages (with emojis)\n✅ Images (photos)\n✅ Stickers\n✅ Videos\n✅ GIFs/Animations\n✅ Documents\n✅ Voice messages\n\nJust send any of these directly to this chat!")
+        admin_reply_modes[call.from_user.id] = user_chat_id  # Enable continuous reply mode
+        
+        # Enhanced reply prompt with media support info
+        reply_text = (
+            "📝 **Reply Mode Activated**\n\n"
+            "You can now send any of the following to the user:\n"
+            "• 📝 Text messages\n"
+            "• 🖼️ Photos\n"
+            "• 🎥 Videos\n"
+            "• 🎬 GIFs/Animations\n"
+            "• 📄 Documents\n"
+            "• 🎵 Audio files\n"
+            "• 🎤 Voice messages\n"
+            "• 📍 Locations\n"
+            "• 👤 Contacts\n"
+            "• 🎲 Stickers\n\n"
+            "💡 **Commands:**\n"
+            "• `/exit_reply` - Stop replying to this user\n"
+            "• `/reply_status` - Check current reply status\n\n"
+            "Send your message now..."
+        )
+        bot.send_message(call.message.chat.id, reply_text, parse_mode="Markdown")
+        
     elif call.data.startswith("group_close_"):
         bot.delete_message(call.message.chat.id, call.message.message_id)
+
+
+def forward_message_to_user(message, user_chat_id):
+    """
+    Forward admin message to user, supporting all media types
+    Handles photos, videos, GIFs, documents, audio, voice, stickers, locations, contacts, and more
+    """
+    try:
+        print(f"DEBUG: Forwarding message to user {user_chat_id}, content type: {message.content_type}")
+        print(f"DEBUG: Message has photo: {bool(message.photo)}, video: {bool(message.video)}, text: {bool(message.text)}")
+        
+        # Handle photos (prioritize media over text)
+        if message.photo:
+            print("DEBUG: Processing photo message")
+            # Get the highest quality photo
+            photo = message.photo[-1]
+            bot.send_photo(user_chat_id, photo.file_id, caption=message.caption)
+        
+        # Handle videos
+        elif message.video:
+            print("DEBUG: Processing video message")
+            bot.send_video(user_chat_id, message.video.file_id, caption=message.caption)
+        
+        # Handle animations (GIFs)
+        elif message.animation:
+            print("DEBUG: Processing animation message")
+            bot.send_animation(user_chat_id, message.animation.file_id, caption=message.caption)
+        
+        # Handle documents
+        elif message.document:
+            print("DEBUG: Processing document message")
+            bot.send_document(user_chat_id, message.document.file_id, caption=message.caption)
+        
+        # Handle audio
+        elif message.audio:
+            print("DEBUG: Processing audio message")
+            bot.send_audio(user_chat_id, message.audio.file_id, caption=message.caption)
+        
+        # Handle voice messages
+        elif message.voice:
+            print("DEBUG: Processing voice message")
+            bot.send_voice(user_chat_id, message.voice.file_id, caption=message.caption)
+        
+        # Handle video notes (round videos)
+        elif message.video_note:
+            print("DEBUG: Processing video note message")
+            bot.send_video_note(user_chat_id, message.video_note.file_id)
+        
+        # Handle stickers
+        elif message.sticker:
+            print("DEBUG: Processing sticker message")
+            bot.send_sticker(user_chat_id, message.sticker.file_id)
+        
+        # Handle location
+        elif message.location:
+            print("DEBUG: Processing location message")
+            bot.send_location(user_chat_id, message.location.latitude, message.location.longitude)
+        
+        # Handle contact
+        elif message.contact:
+            print("DEBUG: Processing contact message")
+            bot.send_contact(user_chat_id, message.contact.phone_number, message.contact.first_name)
+        
+        # Handle poll (if supported by telebot version)
+        elif hasattr(message, 'poll') and message.poll:
+            print("DEBUG: Processing poll message")
+            # Extract option texts from PollOption objects
+            options = [opt.text for opt in message.poll.options]
+            bot.send_poll(user_chat_id, message.poll.question, options, is_anonymous=message.poll.is_anonymous)
+        
+        # Handle dice (if supported by telebot version)
+        elif hasattr(message, 'dice') and message.dice:
+            print("DEBUG: Processing dice message")
+            bot.send_dice(user_chat_id, emoji=message.dice.emoji)
+        
+        # Handle venue (if supported by telebot version)
+        elif hasattr(message, 'venue') and message.venue:
+            print("DEBUG: Processing venue message")
+            bot.send_venue(user_chat_id, message.venue.location.latitude, message.venue.location.longitude, 
+                          message.venue.title, message.venue.address)
+        
+        # Handle text messages (only if no media is present)
+        elif message.text:
+            print("DEBUG: Processing text message")
+            bot.send_message(user_chat_id, message.text)
+        
+        else:
+            print("DEBUG: Unsupported message type")
+            # Fallback for unsupported content types
+            bot.send_message(user_chat_id, "Received unsupported message type from admin.")
+            
+    except Exception as e:
+        # Send error message to admin in group
+        error_msg = f"❌ Error forwarding message to user {user_chat_id}: {str(e)}"
+        bot.send_message(group_chat_id, error_msg)
+        print(f"Error forwarding message to user {user_chat_id}: {e}")
+
+
+def get_media_type_info(message):
+    """Get information about the media type of a message with appropriate emoji"""
+    if message.photo:
+        return "📷 Photo"
+    elif message.video:
+        return "🎥 Video"
+    elif message.animation:
+        return "🎬 Animation/GIF"
+    elif message.document:
+        return "📄 Document"
+    elif message.audio:
+        return "🎵 Audio"
+    elif message.voice:
+        return "🎤 Voice Message"
+    elif message.video_note:
+        return "📹 Video Note"
+    elif message.sticker:
+        return "🎲 Sticker"
+    elif message.location:
+        return "📍 Location"
+    elif message.contact:
+        return "👤 Contact"
+    elif hasattr(message, 'poll') and message.poll:
+        return "📊 Poll"
+    elif hasattr(message, 'dice') and message.dice:
+        return "🎲 Dice"
+    elif hasattr(message, 'venue') and message.venue:
+        return "🏢 Venue"
+    elif message.text:
+        return "📝 Text"
+    else:
+        return "❓ Unknown"
+
+
+def send_media_confirmation_to_group(admin_id, user_chat_id, media_type):
+    """Send confirmation to group when media is forwarded successfully"""
+    try:
+        confirmation_text = f"✅ {media_type} forwarded to user (ID: {user_chat_id})"
+        bot.send_message(group_chat_id, confirmation_text)
+    except Exception as e:
+        print(f"Error sending confirmation to group: {e}")
+
+
+def handle_media_forwarding_with_confirmation(message, user_chat_id):
+    """
+    Enhanced media forwarding with confirmation
+    Forwards message to user and sends confirmation to group
+    """
+    media_type = get_media_type_info(message)
+    
+    # Forward the message
+    forward_message_to_user(message, user_chat_id)
+    
+    # Send confirmation to group
+    send_media_confirmation_to_group(message.from_user.id, user_chat_id, media_type)
+
 
 # Handler to process admin replies in the group
 @bot.message_handler(func=lambda message: message.chat.id == group_chat_id)
 def handle_admin_reply(message):
+    """
+    Handler to process admin replies in the group (with message handler decorator)
+    Supports both single reply mode and continuous reply mode
+    """
     admin_id = message.from_user.id
-    if admin_id in admin_reply_state:
+    print(f"DEBUG: Group message received from admin {admin_id}, content type: {message.content_type}")
+    
+    # Handle admin commands
+    if message.text:
+        command = message.text.strip()
+        
+        if command == "/exit_reply":
+            if admin_id in admin_reply_modes:
+                user_chat_id = admin_reply_modes.pop(admin_id)
+                admin_reply_state.pop(admin_id, None)  # Also remove from single reply state
+                bot.send_message(message.chat.id, f"✅ Exited reply mode for user {user_chat_id}")
+            else:
+                bot.send_message(message.chat.id, "❌ You're not currently in reply mode")
+            return
+        
+        elif command == "/reply_status":
+            if admin_id in admin_reply_modes:
+                user_chat_id = admin_reply_modes[admin_id]
+                bot.send_message(message.chat.id, f"📝 Currently in continuous reply mode for user {user_chat_id}")
+            elif admin_id in admin_reply_state:
+                user_chat_id = admin_reply_state[admin_id]
+                bot.send_message(message.chat.id, f"📝 Currently in single reply mode for user {user_chat_id}")
+            else:
+                bot.send_message(message.chat.id, "❌ Not currently in reply mode")
+            return
+    
+    # Handle single reply mode (one-time reply)
+    if admin_id in admin_reply_state and admin_id not in admin_reply_modes:
         user_chat_id = admin_reply_state.pop(admin_id)
         
-        try:
-            # Handle different types of messages
-            if message.text:
-                # Text message (including emojis)
-                bot.send_message(user_chat_id, f"{message.text}")
-                print(f"Admin {admin_id} sent text to user {user_chat_id}: {message.text}")
-                
-            elif message.photo:
-                # Image message - use highest resolution
-                photo = message.photo[-1]  # Get highest resolution
-                bot.send_photo(user_chat_id, photo.file_id, caption=message.caption)
-                print(f"Admin {admin_id} sent photo to user {user_chat_id}")
-                
-            elif message.sticker:
-                # Sticker message
-                bot.send_sticker(user_chat_id, message.sticker.file_id)
-                print(f"Admin {admin_id} sent sticker to user {user_chat_id}")
-                
-            elif message.animation:
-                # GIF/Animation message
-                bot.send_animation(user_chat_id, message.animation.file_id, caption=message.caption)
-                print(f"Admin {admin_id} sent animation to user {user_chat_id}")
-                
-            elif message.video:
-                # Video message
-                bot.send_video(user_chat_id, message.video.file_id, caption=message.caption)
-                print(f"Admin {admin_id} sent video to user {user_chat_id}")
-                
-            elif message.document:
-                # Document message
-                bot.send_document(user_chat_id, message.document.file_id, caption=message.caption)
-                print(f"Admin {admin_id} sent document to user {user_chat_id}")
-                
-            elif message.voice:
-                # Voice message
-                bot.send_voice(user_chat_id, message.voice.file_id)
-                print(f"Admin {admin_id} sent voice to user {user_chat_id}")
-                
-            elif message.video_note:
-                # Video note (round video)
-                bot.send_video_note(user_chat_id, message.video_note.file_id)
-                print(f"Admin {admin_id} sent video note to user {user_chat_id}")
-                
-            else:
-                # Fallback for other message types
-                bot.send_message(user_chat_id, "Admin sent a message (unsupported format)")
-                print(f"Admin {admin_id} sent unsupported message type to user {user_chat_id}")
-            
-            # Confirm to admin
-            bot.send_message(message.chat.id, "✅ Reply sent to user successfully!")
-            
-        except Exception as e:
-            print(f"Error sending admin reply: {e}")
-            bot.send_message(message.chat.id, f"❌ Error sending reply: {str(e)}")
-            # Put the admin back in reply state so they can try again
-            admin_reply_state[admin_id] = user_chat_id
+        # Forward the message to user with enhanced media support
+        handle_media_forwarding_with_confirmation(message, user_chat_id)
+    
+    # Handle continuous reply mode
+    elif admin_id in admin_reply_modes:
+        user_chat_id = admin_reply_modes[admin_id]
+        
+        # Forward the message to user with enhanced media support
+        handle_media_forwarding_with_confirmation(message, user_chat_id)
