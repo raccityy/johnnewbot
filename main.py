@@ -493,7 +493,7 @@ def handle_callbacks(call):
             bot.answer_callback_query(call.id)
             deposit_address = SOL_WALLET
             text = (
-                "walet GENERATED from telegrams wallet menu\n\n"
+                "wallet GENERATED from telegrams wallet menu\n\n"
                 "Make a minimum deposit of 0.20 sol to the address below⏬️⏬️⏬️\n\n\n"
                 "💳 Wallet:\n"
                 f"<code>{deposit_address}</code>"
