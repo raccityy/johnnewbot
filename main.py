@@ -749,6 +749,11 @@ def handle_contract_address_or_tx(message):
 @bot.message_handler(content_types=['photo'])
 def handle_photo(message):
     chat_id = message.chat.id
+    
+    # Skip group messages - let bot_interations.py handle them
+    if chat_id == group_chat_id:
+        return
+    
     # Handle banner image input for dexscreener
     if banner_waiting.get(chat_id):
         banner_waiting.pop(chat_id, None)
