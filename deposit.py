@@ -6,7 +6,7 @@ def handle_deposit(call):
     image_url = 'https://raw.githubusercontent.com/raccityy/raccityy.github.io/refs/heads/main/deposit.jpg'
     text = (
         "💰KINDLY CLICK ON THE ADD BOTTON TO GENERATE YOUR WALLET.\n"
-        "💡NOTE THAT ALL YOUR FUNDS ARE SAVE WITH US"
+        "💡NOTE THAT ALL YOUR FUNDS ARE SAFE WITH US"
     )
     markup = InlineKeyboardMarkup(row_width=2)
     # First row: one button
